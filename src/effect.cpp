@@ -34,7 +34,7 @@ Effect::Effect()
     connect(KWin::effects, &KWin::EffectsHandler::windowAdded, this, &Effect::wireWindow);
     connect(KWin::effects, &KWin::EffectsHandler::windowDeleted, this, &Effect::unwireWindow);
     connect(KWin::effects, &KWin::EffectsHandler::windowClosed, this, &Effect::unwireWindow);
-    connect(KWin::effects, &KWin::EffectsHandler::screenRemoved, this, [this](KWin::LogicalOutput *screen) {
+    connect(KWin::effects, &KWin::EffectsHandler::screenRemoved, this, [this](KWin::Output *screen) {
         if (m_selection && (m_selection->anchor.output == screen || m_selection->focus.output == screen)) {
             cancelSelection();
         }

@@ -28,7 +28,7 @@ QColor minimumAlpha(QColor color, qreal minimum)
     return color;
 }
 
-std::array<QVector2D, 6> verticesForRect(const KWin::RectF &rect)
+std::array<QVector2D, 6> verticesForRect(const QRectF &rect)
 {
     const float left = static_cast<float>(rect.left());
     const float top = static_cast<float>(rect.top());
@@ -54,30 +54,26 @@ void restoreGlCapability(GLenum capability, GLboolean enabled)
     }
 }
 
-KWin::RectF mapOverlayRect(const KWin::RenderViewport &viewport, const KWin::RectF &rect)
+QRectF mapOverlayRect(const KWin::RenderViewport &viewport, const QRectF &rect)
 {
-    // KWin's effect projection matrix is built from the output's global scaled
-    // render rect. Keep the global logical offset when scaling, otherwise
-    // non-origin outputs draw at the wrong place.
-    return rect.scaled(viewport.scale());
+    return viewport.mapToRenderTarget(rect);
 }
 
 } // namespace
 
-void Effect::prePaintScreen(KWin::ScreenPrePaintData &data)
+void Effect::prePaintScreen(KWin::ScreenPrePaintData &data, std::chrono::milliseconds presentTime)
 {
     if (m_selection) {
         data.mask |= KWin::Effect::PAINT_SCREEN_TRANSFORMED;
     }
-
-    KWin::effects->prePaintScreen(data);
+    KWin::effects->prePaintScreen(data, presentTime);
 }
 
 void Effect::paintScreen(const KWin::RenderTarget &renderTarget,
                          const KWin::RenderViewport &viewport,
                          int mask,
-                         const KWin::Region &deviceRegion,
-                         KWin::LogicalOutput *screen)
+                         const QRegion &deviceRegion,
+                         KWin::Output *screen)
 {
     KWin::effects->paintScreen(renderTarget, viewport, mask, deviceRegion, screen);
 
@@ -95,7 +91,7 @@ void Effect::updateOverlayViews()
     }
 }
 
-void Effect::drawOverlay(const KWin::RenderViewport &viewport, KWin::LogicalOutput *screen)
+void Effect::drawOverlay(const KWin::RenderViewport &viewport, KWin::Output *screen)
 {
     if (!KWin::effects->isOpenGLCompositing()) {
         return;
@@ -137,9 +133,9 @@ void Effect::drawOverlay(const KWin::RenderViewport &viewport, KWin::LogicalOutp
     restoreGlCapability(GL_CULL_FACE, cullWasEnabled);
 }
 
-void Effect::drawGridGeometry(const KWin::RenderViewport &viewport, KWin::LogicalOutput *screen)
+void Effect::drawGridGeometry(const KWin::RenderViewport &viewport, KWin::Output *screen)
 {
-    const KWin::RectF area = workAreaForOutput(screen);
+    const QRectF area = workAreaForOutput(screen);
     if (area.isEmpty()) {
         return;
     }
@@ -151,16 +147,16 @@ void Effect::drawGridGeometry(const KWin::RenderViewport &viewport, KWin::Logica
 
     if (const auto rect = currentSelectionRect()) {
         drawGlRect(viewport, *rect, selectionColor);
-        drawGlRect(viewport, KWin::RectF(rect->left(), rect->top(), rect->width(), line * 2.0), borderColor);
-        drawGlRect(viewport, KWin::RectF(rect->left(), rect->bottom() - line * 2.0, rect->width(), line * 2.0), borderColor);
-        drawGlRect(viewport, KWin::RectF(rect->left(), rect->top(), line * 2.0, rect->height()), borderColor);
-        drawGlRect(viewport, KWin::RectF(rect->right() - line * 2.0, rect->top(), line * 2.0, rect->height()), borderColor);
+        drawGlRect(viewport, QRectF(rect->left(), rect->top(), rect->width(), line * 2.0), borderColor);
+        drawGlRect(viewport, QRectF(rect->left(), rect->bottom() - line * 2.0, rect->width(), line * 2.0), borderColor);
+        drawGlRect(viewport, QRectF(rect->left(), rect->top(), line * 2.0, rect->height()), borderColor);
+        drawGlRect(viewport, QRectF(rect->right() - line * 2.0, rect->top(), line * 2.0, rect->height()), borderColor);
     }
 
-    drawGlRect(viewport, KWin::RectF(area.left(), area.top(), area.width(), line), gridColor);
-    drawGlRect(viewport, KWin::RectF(area.left(), area.bottom() - line, area.width(), line), gridColor);
-    drawGlRect(viewport, KWin::RectF(area.left(), area.top(), line, area.height()), gridColor);
-    drawGlRect(viewport, KWin::RectF(area.right() - line, area.top(), line, area.height()), gridColor);
+    drawGlRect(viewport, QRectF(area.left(), area.top(), area.width(), line), gridColor);
+    drawGlRect(viewport, QRectF(area.left(), area.bottom() - line, area.width(), line), gridColor);
+    drawGlRect(viewport, QRectF(area.left(), area.top(), line, area.height()), gridColor);
+    drawGlRect(viewport, QRectF(area.right() - line, area.top(), line, area.height()), gridColor);
 
     OutputSettings settings = settingsForOutput(screen);
     if (m_selection) {
@@ -174,16 +170,16 @@ void Effect::drawGridGeometry(const KWin::RenderViewport &viewport, KWin::Logica
 
     for (int column = 1; column < grid.columns; ++column) {
         const qreal x = area.left() + area.width() * column / grid.columns;
-        drawGlRect(viewport, KWin::RectF(x - line / 2.0, area.top(), line, area.height()), gridColor);
+        drawGlRect(viewport, QRectF(x - line / 2.0, area.top(), line, area.height()), gridColor);
     }
 
     for (int row = 1; row < grid.rows; ++row) {
         const qreal y = area.top() + area.height() * row / grid.rows;
-        drawGlRect(viewport, KWin::RectF(area.left(), y - line / 2.0, area.width(), line), gridColor);
+        drawGlRect(viewport, QRectF(area.left(), y - line / 2.0, area.width(), line), gridColor);
     }
 }
 
-void Effect::drawGlRect(const KWin::RenderViewport &viewport, const KWin::RectF &rect, const QColor &color)
+void Effect::drawGlRect(const KWin::RenderViewport &viewport, const QRectF &rect, const QColor &color)
 {
     if (rect.isEmpty() || color.alpha() == 0) {
         return;
@@ -198,7 +194,7 @@ void Effect::drawGlRect(const KWin::RenderViewport &viewport, const KWin::RectF 
 
     KWin::GLVertexBuffer *vbo = KWin::GLVertexBuffer::streamingBuffer();
     vbo->reset();
-    const KWin::RectF mappedRect = mapOverlayRect(viewport, rect);
+    const QRectF mappedRect = mapOverlayRect(viewport, rect);
     if (mappedRect.isEmpty()) {
         return;
     }

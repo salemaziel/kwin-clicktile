@@ -90,7 +90,7 @@ void Effect::onMoveResizeStarted(KWin::EffectWindow *window)
     m_dragWindow = window;
 }
 
-void Effect::onMoveResizeStepped(KWin::EffectWindow *window, const KWin::RectF &)
+void Effect::onMoveResizeStepped(KWin::EffectWindow *window, const QRectF &)
 {
     if (m_selection && m_selection->window == window) {
         moveWindowToSelection();

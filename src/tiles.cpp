@@ -14,7 +14,7 @@ namespace Tiles
 namespace
 {
 
-qreal distanceToRectSquared(const QPointF &point, const KWin::RectF &rect)
+qreal distanceToRectSquared(const QPointF &point, const QRectF &rect)
 {
     const qreal x = point.x();
     const qreal y = point.y();
@@ -23,7 +23,7 @@ qreal distanceToRectSquared(const QPointF &point, const KWin::RectF &rect)
     return dx * dx + dy * dy;
 }
 
-bool rectsIntersect(const KWin::RectF &first, const KWin::RectF &second)
+bool rectsIntersect(const QRectF &first, const QRectF &second)
 {
     return !first.isEmpty()
         && !second.isEmpty()
@@ -42,7 +42,7 @@ bool Effect::beginSelection(const QPointF &point)
     }
 
     QPointer<KWin::EffectWindow> snapWindow = m_dragWindow;
-    KWin::LogicalOutput *anchorOutput = outputForPoint(point);
+    KWin::Output *anchorOutput = outputForPoint(point);
     if (!anchorOutput) {
         return false;
     }
@@ -73,7 +73,7 @@ void Effect::updateSelection(const QPointF &point)
         return;
     }
 
-    KWin::LogicalOutput *output = outputForPoint(point);
+    KWin::Output *output = outputForPoint(point);
     if (!output) {
         return;
     }
@@ -118,16 +118,16 @@ void Effect::clearSelectionState()
     m_selection.reset();
 }
 
-KWin::LogicalOutput *Effect::outputForPoint(const QPointF &point) const
+KWin::Output *Effect::outputForPoint(const QPointF &point) const
 {
-    if (KWin::LogicalOutput *output = KWin::effects->screenAt(point.toPoint())) {
+    if (KWin::Output *output = KWin::effects->screenAt(point.toPoint())) {
         return output;
     }
 
-    KWin::LogicalOutput *nearest = nullptr;
+    KWin::Output *nearest = nullptr;
     qreal nearestDistance = std::numeric_limits<qreal>::max();
     const auto screens = KWin::effects->screens();
-    for (KWin::LogicalOutput *screen : screens) {
+    for (KWin::Output *screen : screens) {
         const qreal distance = distanceToRectSquared(point, screen->geometryF());
         if (distance < nearestDistance) {
             nearestDistance = distance;
@@ -137,20 +137,20 @@ KWin::LogicalOutput *Effect::outputForPoint(const QPointF &point) const
     return nearest;
 }
 
-KWin::RectF Effect::workAreaForOutput(KWin::LogicalOutput *output) const
+QRectF Effect::workAreaForOutput(KWin::Output *output) const
 {
     if (!output) {
-        return KWin::RectF();
+        return QRectF();
     }
 
-    KWin::RectF area = KWin::effects->clientArea(KWin::MaximizeArea, output);
+    QRectF area = KWin::effects->clientArea(KWin::MaximizeArea, output, nullptr);
     if (area.isEmpty()) {
         area = output->geometryF();
     }
     return area;
 }
 
-OutputSettings Effect::settingsForOutput(KWin::LogicalOutput *output) const
+OutputSettings Effect::settingsForOutput(KWin::Output *output) const
 {
     if (!output) {
         return OutputSettings{
@@ -165,9 +165,9 @@ OutputSettings Effect::settingsForOutput(KWin::LogicalOutput *output) const
     return readOutputSettings(m_config ? m_config : openKWinConfig(), key, label, output->geometryF());
 }
 
-Tile Effect::cellAt(KWin::LogicalOutput *output, const OutputSettings &settings, const QPointF &point) const
+Tile Effect::cellAt(KWin::Output *output, const OutputSettings &settings, const QPointF &point) const
 {
-    const KWin::RectF area = workAreaForOutput(output);
+    const QRectF area = workAreaForOutput(output);
     const TileGrid grid = sanitizeGrid(settings.grid.columns, settings.grid.rows);
 
     if (area.isEmpty()) {
@@ -186,11 +186,11 @@ Tile Effect::cellAt(KWin::LogicalOutput *output, const OutputSettings &settings,
     return Tile{column, row};
 }
 
-KWin::RectF Effect::cellRectForOutput(KWin::LogicalOutput *output, const OutputSettings &settings, const Tile &cell) const
+QRectF Effect::cellRectForOutput(KWin::Output *output, const OutputSettings &settings, const Tile &cell) const
 {
-    const KWin::RectF area = workAreaForOutput(output);
+    const QRectF area = workAreaForOutput(output);
     if (area.isEmpty()) {
-        return KWin::RectF();
+        return QRectF();
     }
 
     const TileGrid grid = sanitizeGrid(settings.grid.columns, settings.grid.rows);
@@ -201,10 +201,10 @@ KWin::RectF Effect::cellRectForOutput(KWin::LogicalOutput *output, const OutputS
     const qreal right = area.left() + area.width() * (column + 1) / grid.columns;
     const qreal top = area.top() + area.height() * row / grid.rows;
     const qreal bottom = area.top() + area.height() * (row + 1) / grid.rows;
-    return KWin::RectF(left, top, right - left, bottom - top);
+    return QRectF(left, top, right - left, bottom - top);
 }
 
-bool Effect::shouldPaintOverlayForOutput(KWin::LogicalOutput *output) const
+bool Effect::shouldPaintOverlayForOutput(KWin::Output *output) const
 {
     if (!output || !m_selection) {
         return false;
@@ -218,14 +218,14 @@ bool Effect::shouldPaintOverlayForOutput(KWin::LogicalOutput *output) const
     return selection && rectsIntersect(*selection, workAreaForOutput(output));
 }
 
-std::optional<KWin::RectF> Effect::currentSelectionRect() const
+std::optional<QRectF> Effect::currentSelectionRect() const
 {
     if (!m_selection || !m_selection->anchor.output || !m_selection->focus.output) {
         return std::nullopt;
     }
 
-    const KWin::RectF anchorRect = cellRectForOutput(m_selection->anchor.output, m_selection->anchor.settings, m_selection->anchor.tile);
-    const KWin::RectF focusRect = cellRectForOutput(m_selection->focus.output, m_selection->focus.settings, m_selection->focus.tile);
+    const QRectF anchorRect = cellRectForOutput(m_selection->anchor.output, m_selection->anchor.settings, m_selection->anchor.tile);
+    const QRectF focusRect = cellRectForOutput(m_selection->focus.output, m_selection->focus.settings, m_selection->focus.tile);
     if (anchorRect.isEmpty() || focusRect.isEmpty()) {
         return std::nullopt;
     }
@@ -234,7 +234,7 @@ std::optional<KWin::RectF> Effect::currentSelectionRect() const
     const qreal top = std::min(anchorRect.top(), focusRect.top());
     const qreal right = std::max(anchorRect.right(), focusRect.right());
     const qreal bottom = std::max(anchorRect.bottom(), focusRect.bottom());
-    return KWin::RectF(left, top, right - left, bottom - top);
+    return QRectF(left, top, right - left, bottom - top);
 }
 
 } // namespace Tiles
